@@ -14,6 +14,11 @@ import (
 	"golang.org/x/oauth2/clientcredentials"
 )
 
+const (
+	ceremonyPlaylistId     string = "0BcufchHgTa9SOSekAVlEJ?si=99e28a7397ea467c"
+	cocktailHourPlaylistId string = "6KDYe6iazqSzFaiakm2MIc?si=ec348416ddf34e9f"
+)
+
 type response struct {
 	Status    string    `json:"status,omitempty"`
 	Song      song      `json:"song,omitempty"`
@@ -27,7 +32,8 @@ type song struct {
 }
 
 type SpotifyHandler struct {
-	client spotify.Client
+	client     spotify.Client
+	playlistId string
 }
 
 var SpotifyEngine SpotifyHandler = SpotifyHandler{}
@@ -67,7 +73,7 @@ func playlistStartHandler(w http.ResponseWriter, r *http.Request) {
 	queryParams := r.URL.Query()
 	songName := queryParams.Get("song")
 	startTime := queryParams.Get("start")
-	foundTime, err := getPlaylistStartTime(songName, startTime)
+	songNameFull, foundTime, err := getPlaylistStartTime(songName, startTime)
 	if err != nil {
 		res = response{
 			Status:  "error",
@@ -76,7 +82,7 @@ func playlistStartHandler(w http.ResponseWriter, r *http.Request) {
 	} else {
 		res = response{
 			Status:  "success",
-			Message: "Start the playlist at " + foundTime + " to hear " + songName + " at " + startTime,
+			Message: "Start the playlist at " + foundTime + " to hear " + songNameFull + " at " + startTime,
 		}
 	}
 
@@ -118,10 +124,10 @@ func getSongAtTimeInPlaylist(start, end string) (string, error) {
 	return "", nil
 }
 
-func getPlaylistStartTime(songName string, targetPlayTime string) (string, error) {
+func getPlaylistStartTime(songName string, targetPlayTime string) (string, string, error) {
 	targetTime, err := time.Parse("15:04", targetPlayTime)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 
 	targetTimeMs := targetTime.UnixMilli()
@@ -135,27 +141,31 @@ func getPlaylistStartTime(songName string, targetPlayTime string) (string, error
 	}
 
 	var songStartTimeMs int64
+	var songNameFull string
 	found := false
 	for key, value := range trackMap {
-		if strings.Contains(strings.ToLower(songName), strings.ToLower(key)) {
+		if strings.Contains(strings.ToLower(key), strings.ToLower(songName)) {
+			//if strings.Contains(strings.ToLower(songName), strings.ToLower(key)) {
 			songStartTimeMs = targetTimeMs - int64(value)
+			songNameFull = key
 			found = true
 			break
 		}
 	}
 
 	if !found {
-		return "", fmt.Errorf("song '%s' not found in the playlist", songName)
+		return "", "", fmt.Errorf("song '%s' not found in the playlist", songName)
 	}
 
 	playlistStartTime := time.UnixMilli(songStartTimeMs).UTC()
 	playlistStartTimeFormatted := playlistStartTime.Format("15:04")
 
-	return playlistStartTimeFormatted, nil
+	return songNameFull, playlistStartTimeFormatted, nil
 }
 
 func (s *SpotifyHandler) getPlayListTracks() []spotify.PlaylistTrack {
-	playlistID := spotify.ID("6KDYe6iazqSzFaiakm2MIc?si=ec348416ddf34e9f")
+	//playlistID := spotify.ID(cocktailHourPlaylistId)
+	playlistID := spotify.ID(ceremonyPlaylistId)
 	playlist, err := s.client.GetPlaylist(playlistID)
 	if err != nil {
 		log.Fatalf("error retrieve playlist data: %v", err)
